@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Depo Yönetimi",
+    "slug": "depo-yonetimi",
+    "scheme": "depoyonetimi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Barkod okutmak için kameraya erişim gerekir.",
+          "barcodeScannerEnabled": true,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Ürün fotoğrafı çekmek için kameraya erişim gerekir.",
+          "photosPermission": "Ürün fotoğrafı seçmek için galeriye erişim gerekir.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-status-bar"
+    ],
+    "android": {
+      "package": "com.depoyonetimi.mobile"
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
