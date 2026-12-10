@@ -1,0 +1,3 @@
+import { create } from 'zustand'; import type { Role } from '@/types/models';
+type State={role:Role;userName:string;backendUserId:string|null;dark:boolean;setRole:(role:Role)=>void;setIdentity:(identity:{id:string;username:string;role:Role}|null)=>void;toggleTheme:()=>void};
+export const useAppStore=create<State>(set=>({role:'staff',userName:'Yerel kullanıcı',backendUserId:null,dark:false,setRole:role=>set({role}),setIdentity:identity=>set(identity?{role:identity.role,userName:identity.username,backendUserId:identity.id}:{role:'staff',userName:'Yerel kullanıcı',backendUserId:null}),toggleTheme:()=>set(s=>({dark:!s.dark}))}));

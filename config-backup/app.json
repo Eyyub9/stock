@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Depo Yönetimi",
+    "slug": "depo-yonetimi",
+    "scheme": "depoyonetimi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", ["expo-camera", { "cameraPermission": "Barkod okutmak için kameraya erişim gerekir.", "barcodeScannerEnabled": true }], "expo-sqlite"],
+    "android": { "package": "com.depoyonetimi.mobile", "permissions": ["CAMERA"] },
+    "experiments": { "typedRoutes": true }
+  }
+}

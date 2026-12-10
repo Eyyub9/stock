@@ -1,0 +1,61 @@
+import { useEffect,useMemo,useState } from 'react';
+import { Alert,Image,ScrollView,View } from 'react-native';
+import { Stack,useLocalSearchParams,useRouter } from 'expo-router';
+import { Button,Menu,Surface,Text,TextInput } from 'react-native-paper';
+import { CameraView,useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
+import Svg,{Rect} from 'react-native-svg';
+import qrcode from 'qrcode-generator';
+import { productRepository,type ProductInput } from '@/repositories/productRepository';
+import { categoryRepository,type Category } from '@/repositories/categoryRepository';
+import { warehouseRepository,type Warehouse } from '@/repositories/warehouseRepository';
+import { productStockMap,stockAtWarehouse } from '@/services/stockService';
+import { defaultSaleQuantity,getActiveCheck,addProductToCheck } from '@/services/saleService';
+import { generateInternalBarcode,PRODUCT_BARCODE_TYPES } from '@/services/barcode';
+import { formatMoney } from '@/services/money';
+import { parseDecimalInput, parseMoneyToMinor } from '@/services/decimalInput';
+import { useAppStore } from '@/store/appStore';
+import type { Product,ProductBarcodeType } from '@/types/models';
+import { palette } from '@/constants/theme';
+
+const blank:ProductInput={name:'',code:'',barcode:'',barcodeType:'qr',category:'Genel',brand:'',description:'',unit:'Adet',purchasePrice:0,salePrice:0,minStock:0,imageUri:null};
+const units=['Adet','Paket','Kutu','Metre','Kilogram','Litre','Diğer'];
+
+export default function ProductScreen(){
+  const {id,barcode:scannedBarcode,barcodeType:scannedType,returnTo,warehouseId:routeWarehouse}=useLocalSearchParams<{id:string;barcode?:string;barcodeType?:string;returnTo?:string;warehouseId?:string}>();
+  const router=useRouter();const role=useAppStore(s=>s.role);const userName=useAppStore(s=>s.userName);const isNew=id==='new';
+  const [form,setForm]=useState<ProductInput>(()=>({...blank,barcode:scannedBarcode??generateInternalBarcode(),barcodeType:scannedType?(scannedType as ProductBarcodeType):scannedBarcode?null:'qr'}));
+  const [decimalDraft,setDecimalDraft]=useState({purchasePrice:'0',salePrice:'0',minStock:'0'});
+  const [photoToken,setPhotoToken]=useState<string|null>(null);
+  const [product,setProduct]=useState<Product|null>(null);const [stock,setStock]=useState(0);const [opening,setOpening]=useState('');const [categories,setCategories]=useState<Category[]>([]);const [warehouses,setWarehouses]=useState<Warehouse[]>([]);const [warehouse,setWarehouse]=useState(routeWarehouse??'');const [menu,setMenu]=useState<'category'|'unit'|'warehouse'|null>(null);const [busy,setBusy]=useState(false);
+  const [cameraPermission,requestCameraPermission]=useCameraPermissions();
+  useEffect(()=>{void SecureStore.getItemAsync('stock.accessToken').then(setPhotoToken).catch(()=>setPhotoToken(null))},[]);
+  useEffect(()=>{let active=true;void Promise.all([categoryRepository.list(),warehouseRepository.listActive()]).then(([cats,deposits])=>{if(!active)return;setCategories(cats);setWarehouses(deposits);setWarehouse(current=>current||deposits[0]?.id||'')}).catch(e=>Alert.alert('Form bilgileri yüklenemedi',e instanceof Error?e.message:'Kategori veya depo okunamadı.'));if(!isNew)void productRepository.get(id).then(p=>{if(!active)return;if(p){setProduct(p);setForm({name:p.name,code:p.code,barcode:p.barcode??'',barcodeType:p.barcodeType,category:p.category,brand:p.brand,description:p.description,unit:p.unit,purchasePrice:p.purchasePrice,salePrice:p.salePrice,minStock:p.minStock,imageUri:p.imageUri});setDecimalDraft({purchasePrice:String(p.purchasePrice),salePrice:String(p.salePrice),minStock:String(p.minStock)})}});return()=>{active=false}},[id,isNew]);
+  useEffect(()=>{if(product)void productStockMap([product.id]).then(map=>setStock(map[product.id]??0)).catch(e=>Alert.alert('Stok okunamadı',e.message))},[product]);
+  const qrModules=useMemo(()=>{if(!form.barcode||form.barcodeType!=='qr')return [] as boolean[][];const qr=qrcode(0,'M');qr.addData(form.barcode);qr.make();return Array.from({length:qr.getModuleCount()},(_,row)=>Array.from({length:qr.getModuleCount()},(_,col)=>qr.isDark(row,col)))},[form.barcode,form.barcodeType]);
+  const photoSource=(uri:string)=>({uri,...(uri.startsWith('http')&&photoToken?{headers:{Authorization:'Bearer '+photoToken}}:{})});
+  const set=(key:Exclude<keyof ProductInput,'purchasePrice'|'salePrice'|'minStock'>,value:string)=>setForm(prev=>({...prev,[key]:value}));
+  const capture=async()=>{try{if(!cameraPermission?.granted){const result=await requestCameraPermission();if(!result.granted)return}const result=await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.75});if(!result.canceled&&result.assets[0])setForm(prev=>({...prev,imageUri:result.assets[0].uri}))}catch(e){Alert.alert('Fotoğraf çekilemedi',e instanceof Error?e.message:'Kamera açılamadı.')}};
+  const save=async()=>{if(busy)return;setBusy(true);try{const amount=parseDecimalInput(opening,{decimals:3,allowZero:true,allowEmpty:true});const saved=await productRepository.save({...form,purchasePrice:parseMoneyToMinor(decimalDraft.purchasePrice,true)/100,salePrice:parseMoneyToMinor(decimalDraft.salePrice,true)/100,minStock:parseDecimalInput(decimalDraft.minStock,{decimals:3,allowZero:true}),barcode:form.barcode||null},role,isNew?undefined:id,isNew?{quantity:amount,warehouseId:warehouse,userName}:undefined);const quantity=defaultSaleQuantity(saved.unit,amount);if(isNew&&returnTo==='sale'&&quantity>0){const active=await getActiveCheck();await addProductToCheck({checkId:active.id,productId:saved.id,warehouseId:warehouse,quantity})}Alert.alert('Kaydedildi',isNew?'Ürün kaydedildi.':'Ürün bilgileri güncellendi.');router.back()}catch(e){Alert.alert('Kaydedilemedi',e instanceof Error?e.message:'Ürün kaydı yapılamadı.')}finally{setBusy(false)}};
+  const archive=()=>Alert.alert('Ürünü arşivle',`${product?.name} arşivlensin mi?`,[{text:'Vazgeç',style:'cancel'},{text:'Arşivle',style:'destructive',onPress:async()=>{try{await productRepository.archive(id,role);router.back()}catch(e){Alert.alert('Arşivlenemedi',e instanceof Error?e.message:'İşlem yapılamadı.')}}}]);
+  const addToSale=async()=>{if(!product||!warehouse)return;try{const quantity=defaultSaleQuantity(product.unit,await stockAtWarehouse(product.id,warehouse));if(quantity<=0)throw new Error('Bu depoda satılabilir stok yok.');const active=await getActiveCheck();await addProductToCheck({checkId:active.id,productId:product.id,warehouseId:warehouse,quantity});router.push('/(tabs)/sales')}catch(e){Alert.alert('Çeke eklenemedi',e instanceof Error?e.message:'Ürün çek içine eklenemedi.')}};
+  const field=(key:keyof ProductInput,label:string,kb:'default'|'decimal-pad'='default')=>{const numeric=key==='purchasePrice'||key==='salePrice'||key==='minStock';const value=numeric?decimalDraft[key]:String(form[key]??'');return <TextInput label={label} value={value} keyboardType={kb} mode="outlined" style={{marginBottom:11,backgroundColor:'#fff'}} onChangeText={v=>numeric?setDecimalDraft(prev=>({...prev,[key]:v})):set(key as Exclude<keyof ProductInput,'purchasePrice'|'salePrice'|'minStock'>,v)}/>};
+  return <><Stack.Screen options={{title:isNew?'Yeni ürün':product?.name??'Ürün detayı'}}/><ScrollView style={{flex:1,backgroundColor:palette.canvas}} contentContainerStyle={{padding:18,paddingBottom:32}}>
+    {!isNew&&product?<><View style={{alignItems:'center',marginBottom:16}}>{product.imageUri?<Image source={photoSource(product.imageUri)} style={{width:150,height:150,borderRadius:18}}/>:<View style={{width:130,height:130,borderRadius:20,backgroundColor:palette.greenSoft,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:42}}>📦</Text></View>}<Text variant="titleLarge" style={{fontWeight:'900',marginTop:12}}>{product.name}</Text><Text style={{color:palette.muted,marginTop:3}}>{product.barcode??product.code}</Text></View><Surface elevation={0} style={{padding:16,borderRadius:14,backgroundColor:'#fff',marginBottom:14}}><Text style={{fontWeight:'800'}}>Stok: {stock} {product.unit}</Text><Text style={{marginTop:5,color:palette.green,fontWeight:'800'}}>Satış: {formatMoney(Math.round(product.salePrice*100))}</Text><Text style={{color:palette.muted,marginTop:4}}>{product.category} · {product.unit}</Text></Surface>{form.barcodeType==='qr'&&form.barcode? <BarcodeCard modules={qrModules} value={form.barcode}/>:null}</>:null}
+    <Text variant="titleMedium" style={{fontWeight:'800',marginBottom:12}}>{isNew?'Ürün bilgileri':'Ürün bilgilerini düzenle'}</Text>
+    {field('name','Ürün adı')}{field('code','Ürün kodu')}{field('barcode','Barkod')}
+    {form.barcodeType==='qr'&&form.barcode?<Surface elevation={0} style={{padding:12,borderRadius:12,backgroundColor:palette.greenSoft,marginBottom:10}}><Text style={{fontSize:12,color:palette.green}}>Uygulama içi QR barkod · HW namespace</Text><View style={{alignSelf:'center',marginTop:8}}><BarcodeCard modules={qrModules} value={form.barcode} compact/></View></Surface>:null}
+    <Menu visible={menu==='category'} onDismiss={()=>setMenu(null)} anchor={<Button mode="outlined" onPress={()=>setMenu('category')} style={{marginBottom:11}}>{form.category||'Kategori seçin'}</Button>}>{categories.map(c=><Menu.Item key={c.id} title={c.name} onPress={()=>{setForm(s=>({...s,category:c.name}));setMenu(null)}}/> )}</Menu>
+    {field('brand','Marka')}
+    <Menu visible={menu==='unit'} onDismiss={()=>setMenu(null)} anchor={<Button mode="outlined" onPress={()=>setMenu('unit')} style={{marginBottom:11}}>Birim: {form.unit}</Button>}>{units.map(unit=><Menu.Item key={unit} title={unit} onPress={()=>{setForm(s=>({...s,unit}));setMenu(null)}}/> )}</Menu>
+    {field('purchasePrice','Alış fiyatı (AZN)','decimal-pad')}{field('salePrice','Satış fiyatı (AZN)','decimal-pad')}{field('minStock','Minimum stok','decimal-pad')}{field('description','Açıklama')}
+    {isNew?<><TextInput label="Açılış stoğu" value={opening} onChangeText={setOpening} keyboardType="decimal-pad" mode="outlined" style={{marginBottom:10,backgroundColor:'#fff'}}/><Menu visible={menu==='warehouse'} onDismiss={()=>setMenu(null)} anchor={<Button mode="outlined" icon="warehouse" onPress={()=>setMenu('warehouse')} style={{marginBottom:12}}>Açılış deposu: {warehouses.find(w=>w.id===warehouse)?.name??'Depo seçin'}</Button>}>{warehouses.map(w=><Menu.Item key={w.id} title={w.name} onPress={()=>{setWarehouse(w.id);setMenu(null)}}/> )}</Menu></>:null}
+    <Button mode="outlined" icon="camera" onPress={()=>void capture()} style={{marginBottom:12,borderRadius:10}}>{form.imageUri?'Fotoğrafı değiştir':'Ürün fotoğrafı çek'}</Button>{form.imageUri?<Image source={photoSource(form.imageUri)} style={{width:120,height:120,borderRadius:14,alignSelf:'center',marginBottom:12}}/>:null}
+    <Button mode="contained" loading={busy} disabled={busy||role==='staff'||!form.name.trim()||!form.code.trim()} onPress={()=>void save()} style={{borderRadius:12}}>Kaydet</Button>
+    {role==='staff'?<Text style={{color:palette.muted,marginTop:7}}>Ürün kaydetmek için yetkili rol gerekir.</Text>:null}
+    {!isNew&&product?<><Button mode="outlined" icon="cart-plus" onPress={()=>void addToSale()} style={{marginTop:10}}>Satış çekine ekle</Button><Button mode="outlined" onPress={()=>router.push({pathname:'/movement',params:{productId:id,type:'in'}})} style={{marginTop:8}}>Stok girişi</Button><Button textColor={palette.red} disabled={role==='staff'} onPress={archive} style={{marginTop:8}}>Ürünü arşivle</Button></>:null}
+  </ScrollView></>;
+}
+
+function BarcodeCard({modules,value,compact=false}:{modules:boolean[][];value:string;compact?:boolean}){const count=modules.length;const size=compact?145:220;const margin=4;return <Surface elevation={0} style={{padding:12,borderRadius:12,backgroundColor:'#fff',alignItems:'center'}}><Svg width={size} height={size} viewBox={`0 0 ${count+margin*2} ${count+margin*2}`}><Rect width={count+margin*2} height={count+margin*2} fill="#fff"/>{modules.flatMap((row,r)=>row.map((dark,c)=>dark?<Rect key={`${r}-${c}`} x={c+margin} y={r+margin} width="1" height="1" fill="#12221A"/>:null))}</Svg><Text selectable style={{fontSize:12,color:palette.muted,marginTop:5}}>{value}</Text></Surface>}
