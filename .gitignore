@@ -1,5 +1,6 @@
-node_modules/
+﻿node_modules/
 .expo/
+.tmp/
 backend/.env
 backend/.venv/
 backend/__pycache__/
@@ -13,4 +14,3 @@ backend/uploads/
 
 expo-env.d.ts
 # @end expo-cli
-.tmp/

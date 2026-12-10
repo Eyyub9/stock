@@ -1,0 +1,30 @@
+{
+  "format": "v0-jsonl",
+  "pid": 25472,
+  "startedAt": 1794680684942,
+  "command": "expo export",
+  "cwd": "C:\\Users\\Hp\\Desktop\\stock",
+  "maxSegments": 3,
+  "socket": "\\\\.\\pipe\\event-log-25472-mwgqjj4e-5mr6qa-live",
+  "ipcSocket": "\\\\.\\pipe\\event-log-25472-mwgqjj4e-5mr6qa-ipc",
+  "origin": {
+    "argv": [
+      "C:\\Users\\Hp\\Desktop\\stock\\node_modules\\expo\\bin\\cli",
+      "export",
+      "--platform",
+      "android",
+      "--clear"
+    ],
+    "execPath": "C:\\Program Files\\nodejs\\node.exe",
+    "cwd": "C:\\Users\\Hp\\Desktop\\stock",
+    "ppid": 26204,
+    "env": {
+      "npmLifecycleEvent": "npx",
+      "npmExecPath": "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js",
+      "npmPackageName": "depo-yonetimi"
+    }
+  },
+  "metadata": {
+    "version": "58.1.20"
+  }
+}
